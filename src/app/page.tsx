@@ -1,65 +1,413 @@
-import Image from "next/image";
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  AppPreferences,
+  RecoveryRecord,
+  calculateStats,
+  clearRecoveryHistory,
+  createSalt,
+  deleteRecord,
+  exportBackup,
+  getPreferences,
+  getRecords,
+  hashPin,
+  importBackup,
+  savePreferences,
+  saveRecord,
+} from "@/lib/storage";
+import { LessonChapter, lessonBooks, lessonSources } from "@/data/lessons";
+
+const Icon = ({ name, size = 20 }: { name: string; size?: number }) => {
+  const paths: Record<string, React.ReactNode> = {
+    home: <><path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></>,
+    calendar: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></>,
+    chart: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></>,
+    journal: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/><path d="M8 7h8M8 11h6"/></>,
+    settings: <><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 9 19.37a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.63 15 1.7 1.7 0 0 0 3.08 14H3v-4h.08A1.7 1.7 0 0 0 4.63 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.63h.01A1.7 1.7 0 0 0 10 3.08V3h4v.08A1.7 1.7 0 0 0 15 4.63a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.37 9v.01A1.7 1.7 0 0 0 20.92 10H21v4h-.08A1.7 1.7 0 0 0 19.4 15Z"/></>,
+    shield: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></>,
+    flame: <path d="M12 22c4.4 0 7-3.1 7-7.2 0-3.3-2.1-6.5-5.3-9.2.1 2.1-.6 3.7-1.9 4.6.1-3.4-1.7-6.4-4-8.2.1 4-2.8 6.6-2.8 10.5C5 17.8 8 22 12 22Z"/>,
+    leaf: <><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 4.2 20 5 20 5s.8 4.5-1.1 10.2A7 7 0 0 1 11 20Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6.94C9.2 13 12 12 16 12"/></>,
+    eye: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></>,
+    eyeoff: <><path d="m3 3 18 18"/><path d="M10.6 5.2A10.7 10.7 0 0 1 12 5c6.5 0 10 7 10 7a15 15 0 0 1-2.1 3.1M6.6 6.6C3.7 8.5 2 12 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></>,
+    bolt: <path d="m13 2-9 12h8l-1 8 9-12h-8l1-8Z"/>,
+    resetpulse: <><path d="M20.8 4.7a5.6 5.6 0 0 0-7.9 0L12 5.6l-.9-.9a5.6 5.6 0 0 0-7.9 7.9l.9.9L12 21l7.9-7.5.9-.9a5.6 5.6 0 0 0 0-7.9Z"/><path d="M3.5 12h4l1.5-3 3 7 2-4h6.5"/></>,
+    chevron: <path d="m9 18 6-6-6-6"/>,
+    check: <path d="m5 12 4 4L19 6"/>,
+    close: <path d="M18 6 6 18M6 6l12 12"/>,
+    lock: <><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></>,
+    logout: <><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></>,
+    lessons: <><path d="M3 5.5A2.5 2.5 0 0 1 5.5 3H11v17H5.5A2.5 2.5 0 0 0 3 22V5.5Z"/><path d="M21 5.5A2.5 2.5 0 0 0 18.5 3H13v17h5.5A2.5 2.5 0 0 1 21 22V5.5Z"/></>,
+  };
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{paths[name]}</svg>;
+};
+
+const dateKey = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
 export default function Home() {
-  return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+  const [initializing, setInitializing] = useState(true);
+  const [activeView, setActiveView] = useState<"overview" | "calendar" | "insights" | "journal" | "lessons">("overview");
+  const [discreet, setDiscreet] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [checkIn, setCheckIn] = useState<"clean" | "reset" | null>(null);
+  const [modal, setModal] = useState<"pin" | "setup" | "urge" | "record" | "journal" | "lessons" | "lesson" | "settings" | "achievements" | null>(null);
+  const [pin, setPin] = useState("");
+  const [setupPin, setSetupPin] = useState("");
+  const [confirmingPin, setConfirmingPin] = useState(false);
+  const [seconds, setSeconds] = useState(600);
+  const [records, setRecords] = useState<RecoveryRecord[]>([]);
+  const [preferences, setPreferences] = useState<AppPreferences>({ theme: "light", discreet: false });
+  const [selectedDate, setSelectedDate] = useState(dateKey(new Date()));
+  const [journalDraft, setJournalDraft] = useState({
+    note: "", mood: "", challenges: "", helped: "", lessons: "", tomorrowGoals: "",
+  });
+  const [draftStatus, setDraftStatus] = useState<"clean" | "relapse">("clean");
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const [deleting, setDeleting] = useState(false);
+  const [deletingDate, setDeletingDate] = useState("");
+  const [lessonSearch, setLessonSearch] = useState("");
+  const [selectedLesson, setSelectedLesson] = useState<LessonChapter | null>(null);
+  const [online, setOnline] = useState(true);
+  const [notice, setNotice] = useState("");
+  const [quoteIndex, setQuoteIndex] = useState(0);
+  const today = useMemo(() => new Date(), []);
+
+  useEffect(() => {
+    if (modal !== "urge" || seconds <= 0) return;
+    const timer = setInterval(() => setSeconds((s) => s - 1), 1000);
+    return () => clearInterval(timer);
+  }, [modal, seconds]);
+
+  useEffect(() => {
+    Promise.all([getRecords(), getPreferences()]).then(([savedRecords, savedPreferences]) => {
+      setRecords(savedRecords);
+      setPreferences(savedPreferences);
+      setTheme(savedPreferences.theme);
+      setDiscreet(savedPreferences.discreet);
+      const todayRecord = savedRecords.find((record) => record.date === dateKey(today));
+      setCheckIn(todayRecord?.status === "relapse" ? "reset" : todayRecord?.status ?? null);
+      setModal(savedPreferences.pinHash ? "pin" : "setup");
+    }).finally(() => setInitializing(false));
+    setOnline(navigator.onLine);
+    const syncOnline = () => setOnline(navigator.onLine);
+    window.addEventListener("online", syncOnline);
+    window.addEventListener("offline", syncOnline);
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js");
+    }
+    return () => {
+      window.removeEventListener("online", syncOnline);
+      window.removeEventListener("offline", syncOnline);
+    };
+  }, [today]);
+
+  const stats = useMemo(() => calculateStats(records, today), [records, today]);
+  const journalEntries = useMemo(
+    () => records
+      .filter((record) => Boolean(record.note || record.mood || record.challenges || record.helped || record.lessons || record.tomorrowGoals))
+      .sort((a, b) => b.date.localeCompare(a.date)),
+    [records],
+  );
+  const allLessons = useMemo(() => lessonBooks.flatMap((book) => book.chapters.map((chapter) => ({ ...chapter, book }))), []);
+  const completedLessons = allLessons.filter(({ id }) => preferences.lessonProgress?.[id] === "completed").length;
+  const lessonPercentage = Math.round((completedLessons / allLessons.length) * 100);
+  const nextLesson = allLessons.find(({ id }) => preferences.lessonProgress?.[id] === "in-progress")
+    ?? allLessons.find(({ id }) => preferences.lessonProgress?.[id] !== "completed");
+  const monthDays = useMemo(() => {
+    const first = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
+    const offset = (first.getDay() + 6) % 7;
+    const count = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).getDate();
+    return [...Array(offset).fill(null), ...Array.from({ length: count }, (_, index) => index + 1)];
+  }, [calendarMonth]);
+
+  const persistPreferences = async (next: Partial<AppPreferences>) => {
+    const value = { ...preferences, ...next };
+    setPreferences(value);
+    await savePreferences(value);
+  };
+
+  const recordDay = async (date: string, status: "clean" | "relapse", details: Partial<RecoveryRecord> = {}) => {
+    const existing = records.find((item) => item.date === date);
+    const record = { ...existing, ...details, date, status, note: details.note ?? existing?.note ?? "", updatedAt: Date.now() } satisfies RecoveryRecord;
+    await saveRecord(record);
+    setRecords((current) => [...current.filter((item) => item.date !== date), record]);
+    if (date === dateKey(today)) setCheckIn(status === "clean" ? "clean" : "reset");
+  };
+
+  const openRecord = (date: string) => {
+    const existing = records.find((record) => record.date === date);
+    setSelectedDate(date);
+    setDraftStatus(existing?.status ?? "clean");
+    setJournalDraft({
+      note: existing?.note ?? "",
+      mood: existing?.mood ?? "",
+      challenges: existing?.challenges ?? "",
+      helped: existing?.helped ?? "",
+      lessons: existing?.lessons ?? "",
+      tomorrowGoals: existing?.tomorrowGoals ?? "",
+    });
+    setModal("record");
+  };
+
+  const time = useMemo(() => `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`, [seconds]);
+  const urgeStage = useMemo(() => {
+    if (seconds > 480) return { title: "Slow the moment down", message: "Breathe in for four counts, pause, then breathe out for six.", action: "Put both feet firmly on the floor." };
+    if (seconds > 300) return { title: "The wave is already changing", message: "Name five things you see, four you feel, and three you hear.", action: "Move to a shared or brighter space." };
+    if (seconds > 120) return { title: "Choose a healthy interruption", message: "Your urge is a feeling, not an instruction. You remain in control.", action: "Drink water, walk outside, or take a cool shower." };
+    return { title: "You are nearly through", message: "Notice how the intensity has shifted since you began.", action: "Plan your next safe activity before returning." };
+  }, [seconds]);
+  const quotes = [
+    ["Success is the sum of small efforts, repeated day in and day out.", "Robert Collier"],
+    ["Progress is rarely a straight line. Every return is an act of courage.", "O’bitisi"],
+    ["You do not have to win the whole day. Choose the next good minute.", "O’bitisi"],
+  ];
+  const navigate = (view: typeof activeView) => {
+    setActiveView(view);
+    if (view === "calendar") document.querySelector(".calendar-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (view === "insights") setModal("achievements");
+    if (view === "journal") setModal("journal");
+    if (view === "lessons") setModal("lessons");
+  };
+  const openLesson = async (lesson: LessonChapter) => {
+    setSelectedLesson(lesson);
+    const current = preferences.lessonProgress?.[lesson.id] ?? "not-started";
+    const recent = [lesson.id, ...(preferences.recentLessons ?? []).filter((id) => id !== lesson.id)].slice(0, 5);
+    await persistPreferences({
+      lessonProgress: { ...(preferences.lessonProgress ?? {}), [lesson.id]: current === "not-started" ? "in-progress" : current },
+      recentLessons: recent,
+    });
+    setModal("lesson");
+  };
+  const logout = () => {
+    setPin("");
+    setSetupPin("");
+    setConfirmingPin(false);
+    setNotice("");
+    setSeconds(600);
+    setModal("pin");
+  };
+
+  if (initializing) {
+    return (
+      <div className={`app-loader ${theme === "dark" ? "loader-dark" : ""}`} role="status" aria-live="polite" aria-label="Loading O'bitisi">
+        <div className="loader-emblem">
+          <span className="loader-orbit"><i /></span>
+          <img src="/obitisi-icon-512.png" alt="" width="92" height="92" />
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <strong>O&apos;bitisi</strong>
+        <p>Preparing your private space</p>
+        <span className="loader-dots" aria-hidden><i /><i /><i /></span>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`app ${theme} ${discreet ? "discreet" : ""}`}>
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brandmark">{discreet ? <span>✓</span> : <Icon name="leaf" size={23}/>}</div>
+          <div><strong>{discreet ? "Daily Notes" : "O’bitisi"}</strong><span>{discreet ? "Personal organizer" : "Your private journey"}</span></div>
+        </div>
+        <nav>
+          <button className={activeView==="overview"?"active":""} onClick={()=>navigate("overview")}><Icon name="home"/> Overview</button>
+          <button className={activeView==="calendar"?"active":""} onClick={()=>navigate("calendar")}><Icon name="calendar"/> Calendar</button>
+          <button className={activeView==="insights"?"active":""} onClick={()=>navigate("insights")}><Icon name="chart"/> Insights</button>
+          <button className={activeView==="journal"?"active":""} onClick={()=>navigate("journal")}><Icon name="journal"/> Journal</button>
+          <button className={activeView==="lessons"?"active":""} onClick={()=>navigate("lessons")}><Icon name="lessons"/> Lessons</button>
+        </nav>
+        <div className="side-bottom">
+          <button className="discreet-toggle" onClick={() => { setDiscreet(!discreet); persistPreferences({ discreet: !discreet }); }}>
+            <span className="toggle-icon"><Icon name={discreet ? "eye" : "eyeoff"} size={18}/></span>
+            <span><strong>{discreet ? "Exit discreet mode" : "Discreet mode"}</strong><small>{discreet ? "Return to O’bitisi" : "Hide sensitive details"}</small></span>
+            <i className={discreet ? "on" : ""}/>
+          </button>
+          <button className="settings" onClick={()=>setModal("settings")}><Icon name="settings"/> Settings</button>
+          <button className="settings logout-button" onClick={logout}><Icon name="logout"/> Lock and logout</button>
+          <div className="privacy"><Icon name="shield" size={16}/> <span><strong>Private by design</strong><small>Your data stays on this device</small></span></div>
+        </div>
+      </aside>
+
+      <main>
+        <header>
+          <div className="mobile-brand"><div className="brandmark"><Icon name="leaf"/></div><strong>{discreet ? "Daily Notes" : "O’bitisi"}</strong></div>
+          <div className={`online ${online ? "" : "is-offline"}`}><i/> {online ? "Online · data saved locally" : "Offline · everything still works"}</div>
+          <div className="header-actions">
+            <button className={`top-discreet ${discreet?"enabled":""}`} onClick={() => { setDiscreet(!discreet); persistPreferences({ discreet: !discreet }); }}><Icon name={discreet?"eye":"eyeoff"} size={16}/><span>{discreet?"Show dashboard":"Discreet mode"}</span></button>
+            <button className="theme-btn" onClick={() => { const next = theme === "light" ? "dark" : "light"; setTheme(next); persistPreferences({ theme: next }); }} aria-label="Change theme">{theme === "light" ? "☾" : "☀"}</button>
+            <button className="mobile-logout" onClick={logout} aria-label="Lock and logout"><Icon name="logout" size={16}/><span>Logout</span></button>
+            <button className="avatar" onClick={logout} title="Lock and logout" aria-label="Lock and logout">OA</button>
+          </div>
+        </header>
+
+        <div className="content">
+          <section className="welcome">
+            <div>
+              <p className="eyebrow">SUNDAY, JULY 26</p>
+              <h1>{discreet ? "Good morning." : <>Good morning. <span>You’re doing well.</span></>}</h1>
+              <p>{discreet ? "Your personal overview is ready." : "Every intentional choice is progress. Keep showing up for yourself."}</p>
+            </div>
+            <button className="urge-btn" onClick={() => {setSeconds(600); setModal("urge");}}><span className="reset-beacon"><i/><Icon name="resetpulse" size={21}/></span><div><strong>I’m having an urge</strong><small>Start a 10-minute reset</small></div><Icon name="chevron" size={18}/></button>
+          </section>
+
+          <section className="stats">
+            <div className="stat-card featured clickable" role="button" tabIndex={0} onClick={()=>setModal("achievements")} onKeyDown={(e)=>e.key==="Enter"&&setModal("achievements")}>
+              <div className="stat-icon"><Icon name="flame"/></div>
+              <div><p>Current streak</p><h2>{stats.currentStreak} <span>days</span></h2><small>Personal best: {stats.longestStreak} days</small></div>
+              <div className="mini-bars">{[4,7,9,8,12,15,18,21,25,29,33,38].map((h,i)=><i key={i} style={{height:h}} className={i>8 ? "strong":""}/>)}</div>
+            </div>
+            <div className="stat-card clickable" role="button" tabIndex={0} onClick={()=>navigate("calendar")}><div className="stat-icon purple"><Icon name="calendar"/></div><div><p>This month</p><h2>{stats.monthlyPercentage}<span>%</span></h2><small>{stats.cleanDays} total successful days</small></div><div className="ring" style={{background:`conic-gradient(#9475ab ${stats.monthlyPercentage}%,#eee 0)`}}>{stats.monthlyPercentage}</div></div>
+            <div className="stat-card clickable" role="button" tabIndex={0} onClick={()=>setModal("achievements")}><div className="stat-icon gold"><Icon name="chart"/></div><div><p>Total progress</p><h2>{stats.cleanDays} <span>days</span></h2><small>{stats.overallPercentage}% overall success rate</small></div><div className="trend">↗ <span>{stats.averageStreak} avg</span></div></div>
+            <div className="stat-card journal-stat clickable" role="button" tabIndex={0} onClick={()=>setModal("journal")}><div className="stat-icon journal-color"><Icon name="journal"/></div><div><p>Private journal</p><h2>{journalEntries.length} <span>{journalEntries.length===1?"entry":"entries"}</span></h2><small>Stored only on this device</small></div><Icon name="chevron" size={18}/></div>
+          </section>
+
+          <section className="grid">
+            <div className="panel checkin">
+              <div className="panel-head"><div><h3>Today’s check-in</h3><p>How did today go?</p></div><span>JUL 26</span></div>
+              {checkIn ? <div className="checked"><div><Icon name="check" size={28}/></div><h3>Check-in saved</h3><p>{checkIn === "clean" ? "You stayed on track today. Well done." : "A reset is information, not failure. Keep going."}</p><button onClick={()=>setCheckIn(null)}>Change response</button></div> :
+              <div className="choice-row">
+                <button className="choice clean" onClick={()=>recordDay(dateKey(today), "clean")}><span><Icon name="check"/></span><div><strong>I stayed on track</strong><small>Mark today as a win</small></div></button>
+                <button className="choice reset" onClick={()=>recordDay(dateKey(today), "relapse")}><span>↻</span><div><strong>I had a reset</strong><small>Reflect without judgement</small></div></button>
+              </div>}
+              <button className="note" onClick={()=>openRecord(dateKey(today))}><Icon name="journal" size={17}/> Add a private note <Icon name="chevron" size={16}/></button>
+            </div>
+
+            <div className="panel calendar-panel clickable-panel" onClick={(e)=>{if(e.target===e.currentTarget)navigate("calendar")}}>
+              <div className="panel-head calendar-head"><div><h3>{calendarMonth.toLocaleDateString(undefined,{month:"long",year:"numeric"})}</h3><p>Your month at a glance</p></div><div className="month-controls"><button aria-label="Previous month" onClick={()=>setCalendarMonth(current=>new Date(current.getFullYear(),current.getMonth()-1,1))}>‹</button><button onClick={()=>setCalendarMonth(new Date(today.getFullYear(),today.getMonth(),1))}>Today</button><button aria-label="Next month" disabled={calendarMonth.getFullYear()===today.getFullYear()&&calendarMonth.getMonth()===today.getMonth()} onClick={()=>setCalendarMonth(current=>new Date(current.getFullYear(),current.getMonth()+1,1))}>›</button></div></div>
+              <div className="week">{["MON","TUE","WED","THU","FRI","SAT","SUN"].map(d=><b key={d}>{d}</b>)}</div>
+              <div className="days">{monthDays.map((day,index)=>{
+                if (!day) return <span key={index}/>;
+                const key = `${calendarMonth.getFullYear()}-${String(calendarMonth.getMonth()+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
+                const record = records.find((item)=>item.date===key);
+                const isToday = key===dateKey(today);
+                const future = new Date(key+"T12:00:00")>today;
+                return <button disabled={future} onClick={()=>openRecord(key)} key={key} className={record?.status==="clean"?"good":record?.status==="relapse"?"reset-day":isToday?"today-awaiting":""}>{day}</button>;
+              })}</div>
+              <div className="legend"><span><i className="good"/> On track</span><span><i className="reset-day"/> Reset</span><span><i/> Not logged</span></div>
+            </div>
+          </section>
+
+          <section className="bottom-grid">
+            <button className="quote-card" onClick={()=>setQuoteIndex((quoteIndex+1)%quotes.length)}><span className="quote-mark">“</span><blockquote>{quotes[quoteIndex][0]}</blockquote><p>{quotes[quoteIndex][1]} · tap for another</p></button>
+            <button className="panel journey" onClick={()=>setModal("achievements")}><div><span className="journey-icon">🏔</span><h3>Your next milestone</h3><p>{Math.max(0,14-stats.currentStreak)} days until your two-week milestone</p></div><div className="progress"><i style={{width:`${Math.min(100,(stats.currentStreak/14)*100)}%`}}/><span>{stats.currentStreak} of 14 days</span></div></button>
+          </section>
+          <section className="gamification-card" onClick={()=>setModal("achievements")} role="button" tabIndex={0}>
+            <div className="orb-scene"><div className="orb"><span>LVL</span><strong>{Math.max(1,Math.floor(stats.cleanDays/7)+1)}</strong></div><i className="orbit one">✦</i><i className="orbit two">◆</i><i className="orbit three">●</i></div>
+            <div className="level-copy"><p className="eyebrow">YOUR MOMENTUM</p><h3>Pathfinder · Level {Math.max(1,Math.floor(stats.cleanDays/7)+1)}</h3><p>Build XP with each private check-in. A reset never removes XP you already earned.</p><div className="xp-bar"><i style={{width:`${(stats.cleanDays%7)/7*100}%`}}/><span>{stats.cleanDays%7 * 100} / 700 XP</span></div></div>
+            <div className="badge-stack"><span title="First check-in">🌱</span><span title="Three-day rhythm" className={stats.cleanDays<3?"locked":""}>🔥</span><span title="Two-week milestone" className={stats.cleanDays<14?"locked":""}>🏆</span></div>
+          </section>
+          <section className="lessons-preview" onClick={()=>navigate("lessons")} role="button" tabIndex={0}>
+            <div className="lesson-preview-icon"><Icon name="lessons" size={25}/></div>
+            <div><p className="eyebrow">OFFLINE LESSON LIBRARY</p><h3>Three practical recovery books</h3><p>{completedLessons} of {allLessons.length} chapters completed. Every chapter is available without internet.</p></div>
+            <div className="lesson-preview-progress"><strong>{lessonPercentage}%</strong><span><i style={{width:`${lessonPercentage}%`}}/></span></div>
+            <Icon name="chevron"/>
+          </section>
         </div>
       </main>
+      <nav className="mobile-nav">
+        <button className={activeView==="overview"?"active":""} onClick={()=>navigate("overview")}><Icon name="home"/><span>Overview</span></button>
+        <button className={activeView==="calendar"?"active":""} onClick={()=>navigate("calendar")}><Icon name="calendar"/><span>Calendar</span></button>
+        <button className="urge-mobile" onClick={()=>{setSeconds(600);setModal("urge")}}><span className="mobile-pulse"/><Icon name="resetpulse"/></button>
+        <button className={activeView==="lessons"?"active":""} onClick={()=>navigate("lessons")}><Icon name="lessons"/><span>Lessons</span></button>
+        <button className={activeView==="journal"?"active":""} onClick={()=>navigate("journal")}><Icon name="journal"/><span>Journal</span></button>
+      </nav>
+
+      {modal && <div className="modal-backdrop" onMouseDown={(e)=>e.target===e.currentTarget&&!["pin","setup"].includes(modal)&&setModal(null)}>
+        {(modal === "pin" || modal === "setup") ? <div className="modal pin-modal">
+          <div className="modal-logo"><Icon name="lock" size={26}/></div><p className="eyebrow">PRIVATE ACCESS</p><h2>{modal==="setup"?(confirmingPin?"Confirm your PIN":"Create your PIN"):"Welcome back"}</h2><p>{modal==="setup"?(confirmingPin?"Enter the same four digits again.":"Choose four digits you will remember. No personal details are required."):"Enter your four-digit PIN to open your private space."}</p>
+          <div className="pin-dots">{[0,1,2,3].map(i=><i key={i} className={pin.length>i?"filled":""}/>)}</div>
+          <div className="keypad">{[1,2,3,4,5,6,7,8,9,"",0,"⌫"].map((n,i)=> n===""?<span key={i}/>:<button key={i} onClick={()=>n==="⌫"?setPin(pin.slice(0,-1)):pin.length<4&&setPin(pin+String(n))}>{n}</button>)}</div>
+          <button className="unlock" disabled={pin.length<4} onClick={async()=>{
+            if(modal==="setup"&&!confirmingPin){setSetupPin(pin);setPin("");setConfirmingPin(true);setNotice("");}
+            else if(modal==="setup"){
+              if(pin!==setupPin){setPin("");setSetupPin("");setConfirmingPin(false);setNotice("The PINs did not match. Please create your PIN again.");return}
+              const salt=createSalt();const pinHash=await hashPin(pin,salt);await persistPreferences({pinSalt:salt,pinHash});setPin("");setSetupPin("");setConfirmingPin(false);setNotice("PIN created. Enter it once more to log in.");setModal("pin");
+            }
+            else if(preferences.pinSalt&&await hashPin(pin,preferences.pinSalt)===preferences.pinHash){setPin("");setModal(null)}else{setPin("");setNotice("Incorrect PIN. Try again.")}
+          }}>{modal==="setup"?(confirmingPin?"Confirm PIN":"Continue"):"Log in privately"}</button>
+          {notice&&<p className="form-notice">{notice}</p>}
+        </div> :
+        modal === "urge" ? <div className="modal urge-modal">
+          <button className="modal-close" onClick={()=>setModal(null)}><Icon name="close"/></button>
+          <p className="eyebrow">URGE RESET</p><h2>You only need to choose<br/>the next minute.</h2>
+          <div className="breath"><div><span>{time}</span><small>BREATHE SLOWLY</small></div></div>
+          <h3>{urgeStage.title}</h3><p>{urgeStage.message}</p>
+          <div className="grounding"><span><b>NOW</b>{urgeStage.action}</span><span><b>MOVE</b>Stand up and change your environment</span><span><b>RESET</b>Drink a glass of cool water slowly</span></div>
+          <button className="unlock" onClick={()=>setModal(null)}>I feel grounded now</button>
+          <small className="modal-foot">Everything here stays completely private.</small>
+        </div> : modal === "record" ? <div className={`modal record-modal ${deleting?"dissolving":""}`}>
+          <button className="modal-close" onClick={()=>setModal(null)}><Icon name="close"/></button>
+          <p className="eyebrow">PRIVATE DAILY RECORD</p><h2>{new Date(selectedDate+"T12:00:00").toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"})}</h2>
+          <div className="status-select"><button className={draftStatus==="clean"?"selected":""} onClick={()=>setDraftStatus("clean")}><Icon name="check"/> On track</button><button className={draftStatus==="relapse"?"selected relapse":""} onClick={()=>setDraftStatus("relapse")}>↻ Reset</button></div>
+          <label>Mood<div className="mood-row">{["Calm","Hopeful","Low","Anxious","Strong"].map(mood=><button type="button" key={mood} className={journalDraft.mood===mood?"selected":""} onClick={()=>setJournalDraft(draft=>({...draft,mood}))}>{mood}</button>)}</div></label>
+          <div className="journal-fields">
+            <label>Quick reflection<textarea value={journalDraft.note} onChange={(e)=>setJournalDraft(draft=>({...draft,note:e.target.value}))} placeholder="What is on your mind?"/></label>
+            <label>Challenges faced<textarea value={journalDraft.challenges} onChange={(e)=>setJournalDraft(draft=>({...draft,challenges:e.target.value}))} placeholder="Triggers, difficult moments, or patterns"/></label>
+            <label>What helped<textarea value={journalDraft.helped} onChange={(e)=>setJournalDraft(draft=>({...draft,helped:e.target.value}))} placeholder="Actions or support that worked"/></label>
+            <label>Lessons learned<textarea value={journalDraft.lessons} onChange={(e)=>setJournalDraft(draft=>({...draft,lessons:e.target.value}))} placeholder="What will you remember from today?"/></label>
+            <label>Goal for tomorrow<textarea value={journalDraft.tomorrowGoals} onChange={(e)=>setJournalDraft(draft=>({...draft,tomorrowGoals:e.target.value}))} placeholder="One realistic next step"/></label>
+          </div>
+          <button className="unlock" onClick={async()=>{await recordDay(selectedDate,draftStatus,journalDraft);setModal(null)}}>Save privately on this device</button>
+          {records.some((record)=>record.date===selectedDate)&&<button className="delete-link" onClick={async()=>{if(confirm("Permanently delete this record? This cannot be undone.")){setDeleting(true);await new Promise(resolve=>setTimeout(resolve,650));await deleteRecord(selectedDate);setRecords(items=>items.filter(item=>item.date!==selectedDate));if(selectedDate===dateKey(today))setCheckIn(null);setDeleting(false);setModal(null)}}}>Permanently delete this record</button>}
+        </div> : modal === "journal" ? <div className="modal journal-modal">
+          <button className="modal-close" onClick={()=>setModal(null)}><Icon name="close"/></button>
+          <div className="journal-title"><div><p className="eyebrow">RECOVERY JOURNAL</p><h2>Your private entries</h2><p>{journalEntries.length} {journalEntries.length===1?"entry":"entries"} stored on this device</p></div><button onClick={()=>openRecord(dateKey(today))}>New entry</button></div>
+          {journalEntries.length===0 ? <div className="journal-empty"><div><Icon name="journal" size={28}/></div><h3>Your journal is ready</h3><p>Capture what happened, what helped, and what you want to remember.</p><button className="unlock" onClick={()=>openRecord(dateKey(today))}>Write your first entry</button></div> :
+          <div className="journal-list">{journalEntries.map(entry=><article key={entry.date} className={deletingDate===entry.date?"entry-dissolving":""}>
+            <button className="journal-entry-main" onClick={()=>openRecord(entry.date)}>
+              <span className={`entry-status ${entry.status}`}>{entry.status==="clean"?"✓":"↻"}</span>
+              <span className="entry-copy"><strong>{new Date(entry.date+"T12:00:00").toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric",year:"numeric"})}</strong><small>{entry.mood&&`${entry.mood} · `}{entry.note||entry.lessons||entry.challenges||"Private recovery reflection"}</small></span>
+              <span className="entry-edit"><Icon name="journal" size={15}/> Edit</span>
+            </button>
+            <button className="entry-delete" title="Delete entry" aria-label={`Delete journal entry for ${entry.date}`} onClick={async()=>{if(confirm("Permanently delete this journal entry? The calendar status will remain.")){setDeletingDate(entry.date);await new Promise(resolve=>setTimeout(resolve,500));const updated={...entry,note:"",mood:"",challenges:"",helped:"",lessons:"",tomorrowGoals:"",updatedAt:Date.now()};await saveRecord(updated);setRecords(items=>items.map(item=>item.date===entry.date?updated:item));setDeletingDate("")}}}><Icon name="close" size={15}/></button>
+          </article>)}</div>}
+        </div> : modal === "lessons" ? <div className="modal lessons-modal">
+          <button className="modal-close" onClick={()=>setModal(null)}><Icon name="close"/></button>
+          <div className="lessons-heading"><p className="eyebrow">BUILT IN AND OFFLINE</p><h2>Lessons Library</h2><p>Original practical reading for understanding patterns, handling difficult moments, and building a stronger daily foundation.</p></div>
+          <div className="lesson-overview">
+            <span><b>{completedLessons}</b> completed</span><span><b>{lessonPercentage}%</b> progress</span><span><b>{preferences.recentLessons?.length ?? 0}</b> recently viewed</span>
+          </div>
+          {nextLesson&&<button className="next-lesson" onClick={()=>openLesson(nextLesson)}><span><small>RECOMMENDED NEXT</small><strong>{nextLesson.title}</strong><em>{nextLesson.book.title} · {nextLesson.minutes} min</em></span><Icon name="chevron"/></button>}
+          <label className="lesson-search"><Icon name="lessons" size={16}/><input value={lessonSearch} onChange={(event)=>setLessonSearch(event.target.value)} placeholder="Search books and chapters"/></label>
+          <div className="book-list">{lessonBooks.map((book)=>{
+            const visibleChapters=book.chapters.filter(chapter=>`${book.title} ${book.category} ${chapter.title} ${chapter.summary}`.toLowerCase().includes(lessonSearch.toLowerCase()));
+            if(!visibleChapters.length)return null;
+            const bookCompleted=book.chapters.filter(chapter=>preferences.lessonProgress?.[chapter.id]==="completed").length;
+            return <section className={`lesson-book ${book.color}`} key={book.id}>
+              <div className="book-head"><span>{book.icon}</span><div><small>{book.category}</small><h3>{book.title}</h3><p>{book.subtitle}</p></div><em>{bookCompleted}/{book.chapters.length}</em></div>
+              <div>{visibleChapters.map((chapter,index)=>{
+                const status=preferences.lessonProgress?.[chapter.id]??"not-started";
+                return <button key={chapter.id} onClick={()=>openLesson(chapter)}><span className={`chapter-number ${status}`}>{status==="completed"?"✓":index+1}</span><span><strong>{chapter.title}</strong><small>{chapter.summary}</small></span><em>{status==="not-started"?"Not started":status==="in-progress"?"In progress":"Completed"} · {chapter.minutes} min</em><Icon name="chevron" size={15}/></button>
+              })}</div>
+            </section>;
+          })}</div>
+          <details className="lesson-sources"><summary>Research foundations</summary><p>Lessons are original educational summaries informed by public guidance. They are not medical treatment.</p>{lessonSources.map(source=><a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.label}</a>)}</details>
+        </div> : modal === "lesson" && selectedLesson ? <div className="modal lesson-reader">
+          <div className="reader-top"><button onClick={()=>setModal("lessons")}>‹ Library</button><span>{selectedLesson.minutes} minute read</span><button onClick={()=>setModal(null)} aria-label="Close"><Icon name="close" size={18}/></button></div>
+          <p className="eyebrow">OFFLINE CHAPTER</p><h2>{selectedLesson.title}</h2><p className="reader-summary">{selectedLesson.summary}</p>
+          <div className="reader-body">{selectedLesson.sections.map(section=><section key={section.heading}><h3>{section.heading}</h3><p>{section.body}</p></section>)}</div>
+          <div className="practice-box"><h3>Practice now</h3><ol>{selectedLesson.practice.map(item=><li key={item}>{item}</li>)}</ol></div>
+          <blockquote className="reflection-box"><small>REFLECTION</small>{selectedLesson.reflection}</blockquote>
+          <div className="reader-actions"><button onClick={()=>setModal("lessons")}>Read later</button><button className={preferences.lessonProgress?.[selectedLesson.id]==="completed"?"done":""} onClick={async()=>{await persistPreferences({lessonProgress:{...(preferences.lessonProgress??{}),[selectedLesson.id]:"completed"}});setModal("lessons")}}><Icon name="check" size={16}/>{preferences.lessonProgress?.[selectedLesson.id]==="completed"?"Completed":"Mark as completed"}</button></div>
+        </div> : modal === "settings" ? <div className="modal settings-modal">
+          <button className="modal-close" onClick={()=>setModal(null)}><Icon name="close"/></button><p className="eyebrow">LOCAL DATA CONTROL</p><h2>Privacy & backup</h2><p>Nothing is uploaded. These controls act only on this device.</p>
+          <div className="analytics-list"><span><b>{stats.cleanDays}</b> clean days</span><span><b>{stats.relapseDays}</b> resets</span><span><b>{journalEntries.length}</b> journals</span><span><b>{completedLessons}</b> lessons</span><span><b>{stats.yearlyPercentage}%</b> this year</span><span><b>{stats.averageStreak}</b> avg. streak</span></div>
+          <button className="data-action" onClick={async()=>{const blob=new Blob([await exportBackup()],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`obitisi-backup-${dateKey(today)}.json`;a.click();URL.revokeObjectURL(url)}}>Export private backup</button>
+          <label className="data-action import-action">Import a backup<input type="file" accept=".json,application/json" onChange={async(e)=>{const file=e.target.files?.[0];if(!file)return;try{setRecords(await importBackup(await file.text()));setNotice("Backup imported successfully.")}catch(error){setNotice(error instanceof Error?error.message:"Import failed.")}}}/></label>
+          <button className="data-action logout-action" onClick={logout}><Icon name="logout" size={16}/> Lock and logout</button>
+          <button className="delete-all" onClick={async()=>{if(confirm("Permanently delete your entire recovery history? A backup is the only way to restore it.")){await clearRecoveryHistory();setRecords([]);setCheckIn(null);setModal(null)}}}>Delete entire recovery history</button>
+          {notice&&<p className="form-notice">{notice}</p>}
+        </div> : <div className="modal achievements-modal">
+          <button className="modal-close" onClick={()=>setModal(null)}><Icon name="close"/></button><p className="eyebrow">PROGRESS, NOT PERFECTION</p><h2>Your achievements</h2><p>Milestones celebrate consistency. Resets never take earned badges away.</p>
+          <div className="trophy-3d">🏆<i/></div>
+          <div className="achievement-list">
+            <div className={stats.cleanDays>=1?"earned":""}><span>🌱</span><p><b>First Step</b><small>Complete your first check-in</small></p><em>{stats.cleanDays>=1?"Earned":"0 / 1"}</em></div>
+            <div className={stats.cleanDays>=3?"earned":""}><span>🔥</span><p><b>Finding Rhythm</b><small>Record three successful days</small></p><em>{stats.cleanDays>=3?"Earned":`${stats.cleanDays} / 3`}</em></div>
+            <div className={stats.cleanDays>=14?"earned":""}><span>🏔</span><p><b>Two-Week Summit</b><small>Reach fourteen total successful days</small></p><em>{stats.cleanDays>=14?"Earned":`${stats.cleanDays} / 14`}</em></div>
+          </div>
+          <button className="unlock" onClick={()=>setModal(null)}>Keep moving forward</button>
+        </div>}
+      </div>}
     </div>
   );
 }
