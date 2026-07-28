@@ -130,3 +130,10 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-bottom:9
   .stats,.grid,.bottom-grid{width:100%}
   .recovery-backdrop{opacity:.42}.recovery-backdrop .harm-note{display:none}
 }
+
+/* Structural invariant: the navigation drawer overlays the app and never consumes content width. */
+.app>.sidebar{position:fixed!important;flex:none}.app>main{position:relative;flex:1 1 auto;min-width:0}.app>.mobile-nav{position:fixed}
+@media(max-width:900px),(hover:none) and (pointer:coarse){
+  .app>.sidebar{position:fixed!important;inset:0 auto 0 0}
+  .app>main{margin-left:0!important;width:100%!important;max-width:none!important;flex-basis:100%}
+}
