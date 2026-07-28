@@ -41,11 +41,16 @@ The app increments its global impact total after a confirmed PWA installation. I
 detects the first standalone launch for platforms that do not emit an installation event.
 Each installation receives a random local identifier so repeated launches are not counted.
 
-Create an Upstash Redis database and configure these environment variables in production:
+Create an Upstash Redis database. For local development, add its REST credentials to
+`.env.local`:
 
 ```env
 UPSTASH_REDIS_REST_URL=https://your-database.upstash.io
 UPSTASH_REDIS_REST_TOKEN=your-rest-token
 ```
+
+For deployment, add the same variables in Vercel under **Project Settings → Environment
+Variables** for Production, Preview, and Development, then redeploy. Do not commit
+`.env.local`, because it contains private credentials.
 
 The latest total is cached on the device and remains visible offline.
