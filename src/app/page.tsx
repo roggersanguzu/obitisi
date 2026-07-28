@@ -345,11 +345,6 @@ export default function Home() {
               <h1>{discreet ? `${greeting}.` : <>{greeting}. <span>How are you today?</span></>}</h1>
               <p>{discreet ? "Your personal overview is ready." : "Reclaim Yourself, One Day at a Time"}</p>
             </div>
-            {!discreet&&<div className="recovery-scene">
-              <div className="scene-symbol"><i/><span>{recoveryEffect.symbol}</span><b/></div>
-              <div className="scene-copy"><small>WHY THIS RECOVERY MATTERS</small><strong>Leave the cost behind</strong><div>{recoveryEffect.harms.map((harm,index)=><span key={harm} style={{animationDelay:`-${index*1.7}s`}}>− {harm}</span>)}</div></div>
-              <i className="scene-wave wave-a"/><i className="scene-wave wave-b"/>
-            </div>}
             <button className="urge-btn" onClick={() => {setSeconds(600); setModal("urge");}}><span className="reset-beacon"><i/><Icon name="resetpulse" size={21}/></span><div><strong>I’m having an urge</strong><small>Start a 10-minute reset</small></div><Icon name="chevron" size={18}/></button>
           </section>
 

@@ -104,3 +104,29 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-bottom:9
   .welcome{padding-inline:10px}
   .stat-card,.panel,.recovery-switcher,.impact-banner,.gamification-card,.lessons-preview{padding-left:14px;padding-right:14px}
 }
+
+/* The recovery animation is decorative only; it never owns layout space. */
+.recovery-scene{display:none!important}.recovery-backdrop{z-index:0;inset:72px 0 0 252px}.app>.sidebar,.app>main{z-index:2}.content{max-width:none;padding-left:clamp(24px,4vw,64px);padding-right:clamp(24px,4vw,64px)}.welcome{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}.welcome>div:first-child{width:auto}.welcome .urge-btn{width:auto}
+
+/* Touch devices sometimes report a desktop-sized CSS viewport. Treat them as compact UI. */
+@media (hover:none) and (pointer:coarse){
+  .sidebar{display:flex;z-index:40;width:min(300px,86vw);padding:24px 18px;transform:translateX(-105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);box-shadow:none}
+  .mobile-menu-open .sidebar{transform:translateX(0);box-shadow:18px 0 60px #071b1852}
+  .sidebar .brand>div:last-of-type{display:flex}.sidebar nav button{justify-content:flex-start;font-size:13px;padding:13px 14px}.sidebar nav button svg{width:20px;height:20px}.sidebar .side-bottom{display:block}
+  .drawer-close{display:grid!important}.drawer-scrim{display:block}
+  main{margin-left:0!important;width:100%!important;max-width:100vw}
+  .recovery-backdrop{inset:64px 0 0!important}
+  .mobile-brand{display:flex}.hamburger{display:grid}.online{display:none}.mobile-nav{display:none!important}
+  .content{max-width:none;width:100%;padding-left:clamp(12px,3vw,24px);padding-right:clamp(12px,3vw,24px)}
+  .welcome{grid-template-columns:1fr;align-items:stretch}.welcome>div:first-child,.welcome .urge-btn{width:100%}
+  .stats{grid-template-columns:1fr}.stat-card.featured{grid-column:auto}.grid,.bottom-grid{grid-template-columns:1fr}
+  .recovery-switcher{grid-template-columns:1fr}.overall-score{border-left:0;border-top:1px solid #ffffff2b;padding:13px 0 0}
+  .gamification-card{grid-template-columns:1fr;text-align:center}.lessons-preview{grid-template-columns:42px minmax(0,1fr) 20px}.lesson-preview-progress{display:none}
+}
+
+@media (max-width:600px), (hover:none) and (pointer:coarse) and (max-device-width:600px){
+  .content{padding-left:0!important;padding-right:0!important}
+  .welcome{padding-left:14px;padding-right:14px}
+  .stats,.grid,.bottom-grid{width:100%}
+  .recovery-backdrop{opacity:.42}.recovery-backdrop .harm-note{display:none}
+}
