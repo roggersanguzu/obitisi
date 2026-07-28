@@ -72,6 +72,7 @@ export default function Home() {
   const [lessonSearch, setLessonSearch] = useState("");
   const [selectedLesson, setSelectedLesson] = useState<LessonChapter | null>(null);
   const [online, setOnline] = useState(true);
+  const [currentHour, setCurrentHour] = useState(() => new Date().getHours());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [impactCount, setImpactCount] = useState<number | null>(null);
   const [impactMessage, setImpactMessage] = useState("");
@@ -120,6 +121,18 @@ export default function Home() {
       window.removeEventListener("offline", syncOnline);
     };
   }, [today]);
+
+  useEffect(() => {
+    const syncDeviceTime = () => setCurrentHour(new Date().getHours());
+    const timer = window.setInterval(syncDeviceTime, 30_000);
+    document.addEventListener("visibilitychange", syncDeviceTime);
+    window.addEventListener("focus", syncDeviceTime);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", syncDeviceTime);
+      window.removeEventListener("focus", syncDeviceTime);
+    };
+  }, []);
 
   useEffect(() => {
     const cached = localStorage.getItem("obitisi-impact-count");
@@ -257,7 +270,7 @@ export default function Home() {
     setSeconds(600);
     setModal("pin");
   };
-  const greeting = new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 18 ? "Good afternoon" : "Good evening";
+  const greeting = currentHour < 12 ? "Good morning" : currentHour < 18 ? "Good afternoon" : "Good evening";
   const totalUrges = records.reduce((sum, record) => sum + (record.urgesResisted ?? 0), 0);
   const minutesSaved = stats.cleanDays * (preferences.minutesPerDay ?? 45);
   const moneySaved = stats.cleanDays * (preferences.dailyCost ?? 0);
@@ -304,7 +317,7 @@ export default function Home() {
       <aside className="sidebar" aria-label="Primary navigation">
         <div className="brand">
           <div className="brandmark">{discreet ? <span>✓</span> : <Icon name="leaf" size={23}/>}</div>
-          <div><strong>{discreet ? "Daily Notes" : "O’bitisi"}</strong><span>{discreet ? "Personal organizer" : "Your private journey"}</span></div>
+          <div><strong>{discreet ? "Daily Notes" : "O’bitisi"}</strong>{discreet&&<span>Personal organizer</span>}</div>
           <button className="drawer-close" onClick={()=>setMobileMenuOpen(false)} aria-label="Close navigation"><Icon name="close"/></button>
         </div>
         <nav>
