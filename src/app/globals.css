@@ -137,3 +137,41 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-bottom:9
   .app>.sidebar{position:fixed!important;inset:0 auto 0 0}
   .app>main{margin-left:0!important;width:100%!important;max-width:none!important;flex-basis:100%}
 }
+
+/* Mobile drawer visibility: always above artwork/content and scrollable on short screens. */
+@media(max-width:900px),(hover:none) and (pointer:coarse){
+  .app>.drawer-scrim{position:fixed!important;z-index:9998!important;inset:0;background:rgba(6,12,20,.72);backdrop-filter:blur(5px)}
+  .app>.sidebar{
+    z-index:9999!important;
+    top:0;bottom:0;left:0;
+    height:100dvh;max-height:100dvh;
+    overflow-x:hidden;overflow-y:auto;
+    overscroll-behavior:contain;
+    background:var(--paper)!important;
+    border-right:1px solid var(--line);
+    color:var(--ink);
+    opacity:1!important;
+    visibility:visible;
+    isolation:isolate;
+    -webkit-overflow-scrolling:touch;
+    padding-top:max(22px,env(safe-area-inset-top));
+    padding-bottom:max(22px,env(safe-area-inset-bottom));
+  }
+  .app>.sidebar:before{content:"";position:absolute;z-index:-1;inset:0;background:var(--paper)}
+  .app>.sidebar .brand,.app>.sidebar nav,.app>.sidebar .side-bottom{position:relative;z-index:2;flex-shrink:0}
+  .app>.sidebar nav{display:grid!important;gap:7px;width:100%}
+  .app>.sidebar nav button{display:flex!important;width:100%;min-height:46px;opacity:1;visibility:visible;color:var(--muted);background:transparent}
+  .app>.sidebar nav button.active{color:var(--green);background:var(--mint)}
+  .app>.sidebar .side-bottom{display:block!important;margin-top:24px;padding-top:8px}
+  .app>.sidebar .side-bottom>*{opacity:1;visibility:visible}
+  .app>.sidebar .privacy{margin-bottom:8px}
+  .mobile-menu-open{overflow:hidden}
+}
+@media(max-height:620px) and (max-width:900px),(max-height:620px) and (hover:none) and (pointer:coarse){
+  .app>.sidebar{padding-top:14px;padding-bottom:14px}
+  .app>.sidebar .brand{padding-bottom:12px}
+  .app>.sidebar nav{gap:3px}
+  .app>.sidebar nav button{min-height:40px;padding-block:9px}
+  .app>.sidebar .side-bottom{margin-top:12px}
+  .app>.sidebar .privacy{padding-top:10px;margin-top:8px}
+}
