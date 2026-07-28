@@ -398,7 +398,7 @@ export default function Home() {
 
           <section className="grid">
             <div className="panel checkin">
-              <div className="panel-head"><div><h3>Today’s check-in</h3><p>How are you feeling about {addictionLabel.toLowerCase()}?</p></div><span>{today.toLocaleDateString(undefined,{month:"short",day:"numeric"}).toUpperCase()}</span></div>
+              <div className="panel-head"><div><h3>Today’s check-in</h3><p>How are you feeling about your {addictionLabel.toLowerCase()} recovery?</p></div><span>{today.toLocaleDateString(undefined,{month:"short",day:"numeric"}).toUpperCase()}</span></div>
               {checkIn ? <div className="checked"><div><Icon name="check" size={28}/></div><h3>Check-in saved</h3><p>{checkIn === "clean" ? "You stayed on track today. Well done." : "A reset is information, not failure. Keep going."}</p><button onClick={()=>setCheckIn(null)}>Change response</button></div> :
               <div className="mood-checkin">{[["😊","Great","clean"],["🙂","Okay","clean"],["😞","Struggling","clean"],["😭","I relapsed","relapse"]].map(([emoji,label,status])=><button key={label} onClick={async()=>{setCheckMood(label);await recordDay(dateKey(today),status as "clean"|"relapse",{mood:label})}}><span>{emoji}</span><strong>{label}</strong></button>)}</div>}
               <button className="note" onClick={()=>openRecord(dateKey(today))}><Icon name="journal" size={17}/> Add a private note <Icon name="chevron" size={16}/></button>
