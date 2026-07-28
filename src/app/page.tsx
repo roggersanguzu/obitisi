@@ -147,7 +147,17 @@ export default function Home() {
       setImpactCount(count);
       localStorage.setItem("obitisi-impact-count", String(count));
     };
-    const refresh = () => fetch("/api/impact").then(response=>response.ok?response.json():null).then(data=>data?.count!=null&&updateCount(data.count)).catch(()=>undefined);
+    const showVerifiedNumber = (count:number) => {
+      if(localStorage.getItem("obitisi-install-celebrated")==="yes"&&localStorage.getItem("obitisi-install-number-shown")!=="yes"){
+        localStorage.setItem("obitisi-install-number-shown","yes");
+        setInstallCelebration({open:true,count});
+      }
+    };
+    const refresh = () => fetch("/api/impact").then(response=>response.ok?response.json():null).then(data=>{
+      if(data?.count==null)return;
+      updateCount(data.count);
+      showVerifiedNumber(data.count);
+    }).catch(()=>undefined);
     const registerInstall = async () => {
       let installationId=localStorage.getItem("obitisi-installation-id");
       if (!installationId) {
@@ -164,7 +174,8 @@ export default function Home() {
         if (!response.ok) return;
         const data=await response.json();
         updateCount(data.count);
-        setInstallCelebration(current=>current.open?{open:true,count:data.count}:current);
+        setInstallCelebration({open:true,count:data.count});
+        localStorage.setItem("obitisi-install-number-shown","yes");
         localStorage.setItem("obitisi-install-counted","yes");
         if(data.counted)setImpactMessage(`You are person ${data.count.toLocaleString()} choosing to reclaim their life. Welcome.`);
       } catch { /* Retry the next time the app is online. */ }
