@@ -1,25 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Redis } from "@upstash/redis";
 
 export const dynamic = "force-dynamic";
 
-const redis = async (commands: (string | number)[][]) => {
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (!url || !token) throw new Error("Impact counter storage is not configured");
-  const response = await fetch(`${url}/pipeline`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(commands),
-    cache: "no-store",
-  });
-  if (!response.ok) throw new Error("Impact counter storage is unavailable");
-  return response.json() as Promise<Array<{ result: unknown }>>;
-};
+const redis = Redis.fromEnv();
 
 export async function GET() {
   try {
-    const result = await redis([["GET", "obitisi:install-count"]]);
-    return NextResponse.json({ count: Number(result[0]?.result ?? 0) });
+    const count = await redis.get<number>("obitisi:install-count");
+    return NextResponse.json({ count: Number(count ?? 0) });
   } catch {
     return NextResponse.json({ count: null }, { status: 503 });
   }
@@ -33,12 +22,11 @@ export async function POST(request: NextRequest) {
     }
 
     const key = `obitisi:installation:${installationId}`;
-    const claimed = await redis([["SET", key, "1", "NX"]]);
-    if (claimed[0]?.result === "OK") {
-      await redis([["INCR", "obitisi:install-count"]]);
-    }
-    const total = await redis([["GET", "obitisi:install-count"]]);
-    return NextResponse.json({ count: Number(total[0]?.result ?? 0), counted: claimed[0]?.result === "OK" });
+    const claimed = await redis.set(key, 1, { nx: true });
+    const count = claimed === "OK"
+      ? await redis.incr("obitisi:install-count")
+      : Number(await redis.get<number>("obitisi:install-count") ?? 0);
+    return NextResponse.json({ count, counted: claimed === "OK" });
   } catch {
     return NextResponse.json({ error: "Impact counter is unavailable" }, { status: 503 });
   }
