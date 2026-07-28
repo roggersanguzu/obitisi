@@ -3,8 +3,10 @@ export type DayStatus = "clean" | "relapse";
 export type RecoveryRecord = {
   date: string;
   status: DayStatus;
+  addictionStatuses?: Record<string, DayStatus>;
   note: string;
   mood?: string;
+  urgesResisted?: number;
   challenges?: string;
   helped?: string;
   lessons?: string;
@@ -19,6 +21,13 @@ export type AppPreferences = {
   discreet: boolean;
   lessonProgress?: Record<string, "not-started" | "in-progress" | "completed">;
   recentLessons?: string[];
+  selectedAddictions?: string[];
+  activeAddiction?: string;
+  onboardingComplete?: boolean;
+  displayName?: string;
+  dailyCost?: number;
+  minutesPerDay?: number;
+  installCelebrated?: boolean;
 };
 
 const DB_NAME = "obitisi-private";

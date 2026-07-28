@@ -465,6 +465,9 @@ export const lessonBooks: LessonBook[] = [
 
 export const lessonSources = [
   { label: "SAMHSA: About Recovery", url: "https://www.samhsa.gov/substance-use/recovery/about" },
+  { label: "SAMHSA: Treatment Options", url: "https://www.samhsa.gov/substance-use/treatment/options" },
+  { label: "NIAAA: Treatment for Alcohol Problems", url: "https://www.niaaa.nih.gov/publications/brochures-and-fact-sheets/treatment-alcohol-problems-finding-and-getting-help" },
+  { label: "WHO: Preventing and Treating Self-harm", url: "https://iris.who.int/bitstream/handle/10665/333478/WHOEMMNH224E-eng.pdf?sequence=1" },
   { label: "VA: Urge Surfing", url: "https://www.mirecc.va.gov/MIRECC/visn5/EBT/CBT-SUD/Urge-Surfing.asp" },
   { label: "CDC: About Sleep", url: "https://www.cdc.gov/sleep/about/index.html" },
   { label: "CDC: Emotional Well-Being", url: "https://www.cdc.gov/emotional-well-being/improve-your-emotional-well-being/index.html" },

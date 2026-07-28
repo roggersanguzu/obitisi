@@ -34,3 +34,18 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+### Worldwide installation counter
+
+The app increments its global impact total after a confirmed PWA installation. It also
+detects the first standalone launch for platforms that do not emit an installation event.
+Each installation receives a random local identifier so repeated launches are not counted.
+
+Create an Upstash Redis database and configure these environment variables in production:
+
+```env
+UPSTASH_REDIS_REST_URL=https://your-database.upstash.io
+UPSTASH_REDIS_REST_TOKEN=your-rest-token
+```
+
+The latest total is cached on the device and remains visible offline.

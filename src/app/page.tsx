@@ -17,6 +17,8 @@ import {
   saveRecord,
 } from "@/lib/storage";
 import { LessonChapter, lessonBooks, lessonSources } from "@/data/lessons";
+import { GuidedJournal, journalsFor } from "@/data/journalPrompts";
+import { effectFor } from "@/data/recoveryEffects";
 
 const Icon = ({ name, size = 20 }: { name: string; size?: number }) => {
   const paths: Record<string, React.ReactNode> = {
@@ -51,7 +53,7 @@ export default function Home() {
   const [discreet, setDiscreet] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [checkIn, setCheckIn] = useState<"clean" | "reset" | null>(null);
-  const [modal, setModal] = useState<"pin" | "setup" | "urge" | "record" | "journal" | "lessons" | "lesson" | "settings" | "achievements" | null>(null);
+  const [modal, setModal] = useState<"pin" | "setup" | "onboarding" | "addictions" | "checkin" | "urge" | "record" | "journal" | "lessons" | "lesson" | "settings" | "achievements" | null>(null);
   const [pin, setPin] = useState("");
   const [setupPin, setSetupPin] = useState("");
   const [confirmingPin, setConfirmingPin] = useState(false);
@@ -69,9 +71,21 @@ export default function Home() {
   const [lessonSearch, setLessonSearch] = useState("");
   const [selectedLesson, setSelectedLesson] = useState<LessonChapter | null>(null);
   const [online, setOnline] = useState(true);
+  const [impactCount, setImpactCount] = useState<number | null>(null);
+  const [impactMessage, setImpactMessage] = useState("");
   const [notice, setNotice] = useState("");
   const [quoteIndex, setQuoteIndex] = useState(0);
+  const [addictionDraft, setAddictionDraft] = useState<string[]>([]);
+  const [customAddiction, setCustomAddiction] = useState("");
+  const [, setCheckMood] = useState("");
   const today = useMemo(() => new Date(), []);
+  const addictionOptions = [
+    ["pornography","Pornography","🌿"],["masturbation","Masturbation","🫶"],["doom-scrolling","Doom scrolling","📵"],
+    ["gambling","Gambling","🎲"],["alcohol","Alcohol","🥤"],["smoking","Smoking","🚭"],
+    ["nicotine-vaping","Nicotine / vaping","🌬️"],["drug-use","Drug use","🛡️"],["social-media","Social media","💬"],
+    ["gaming","Gaming","🎮"],["emotional-eating","Emotional eating","🍎"],["sex-addiction","Sex addiction","💗"],
+    ["cannabis","Cannabis","🍃"],["cocaine","Cocaine","🛡️"],["opioids","Opioids","🛡️"],["self-harm","Self-harm recovery","🤍"],
+  ] as const;
 
   useEffect(() => {
     if (modal !== "urge" || seconds <= 0) return;
@@ -86,7 +100,10 @@ export default function Home() {
       setTheme(savedPreferences.theme);
       setDiscreet(savedPreferences.discreet);
       const todayRecord = savedRecords.find((record) => record.date === dateKey(today));
-      setCheckIn(todayRecord?.status === "relapse" ? "reset" : todayRecord?.status ?? null);
+      const savedActive = savedPreferences.activeAddiction ?? savedPreferences.selectedAddictions?.[0];
+      const todayStatus = savedActive ? todayRecord?.addictionStatuses?.[savedActive] ?? todayRecord?.status : todayRecord?.status;
+      setCheckIn(todayStatus === "relapse" ? "reset" : todayStatus ?? null);
+      setAddictionDraft(savedPreferences.selectedAddictions ?? []);
       setModal(savedPreferences.pinHash ? "pin" : "setup");
     }).finally(() => setInitializing(false));
     setOnline(navigator.onLine);
@@ -102,7 +119,46 @@ export default function Home() {
     };
   }, [today]);
 
-  const stats = useMemo(() => calculateStats(records, today), [records, today]);
+  useEffect(() => {
+    const cached = localStorage.getItem("obitisi-impact-count");
+    if (cached) Promise.resolve().then(() => setImpactCount(Number(cached)));
+    const updateCount = (count: number) => {
+      setImpactCount(count);
+      localStorage.setItem("obitisi-impact-count", String(count));
+    };
+    const refresh = () => fetch("/api/impact").then(response=>response.ok?response.json():null).then(data=>data?.count!=null&&updateCount(data.count)).catch(()=>undefined);
+    const registerInstall = async () => {
+      let installationId=localStorage.getItem("obitisi-installation-id");
+      if (!installationId) {
+        installationId=crypto.randomUUID();
+        localStorage.setItem("obitisi-installation-id",installationId);
+      }
+      if (localStorage.getItem("obitisi-install-counted")==="yes") return refresh();
+      try {
+        const response=await fetch("/api/impact",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({installationId})});
+        if (!response.ok) return;
+        const data=await response.json();
+        updateCount(data.count);
+        localStorage.setItem("obitisi-install-counted","yes");
+        if(data.counted)setImpactMessage(`You are person ${data.count.toLocaleString()} choosing to reclaim their life. Welcome.`);
+      } catch { /* Retry the next time the app is online. */ }
+    };
+    refresh();
+    const standalone=window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & {standalone?:boolean}).standalone;
+    if(standalone)registerInstall();
+    window.addEventListener("appinstalled",registerInstall);
+    window.addEventListener("online",refresh);
+    return()=>{window.removeEventListener("appinstalled",registerInstall);window.removeEventListener("online",refresh)};
+  },[]);
+
+  const activeAddiction = preferences.activeAddiction ?? preferences.selectedAddictions?.[0] ?? "recovery";
+  const recoveryEffect = effectFor(activeAddiction);
+  const addictionLabel = addictionOptions.find(([id])=>id===activeAddiction)?.[1] ?? activeAddiction;
+  const recordsForAddiction = useMemo(() => records.map(record => ({
+    ...record,
+    status: record.addictionStatuses?.[activeAddiction] ?? record.status,
+  })), [records, activeAddiction]);
+  const stats = useMemo(() => calculateStats(recordsForAddiction, today), [recordsForAddiction, today]);
   const journalEntries = useMemo(
     () => records
       .filter((record) => Boolean(record.note || record.mood || record.challenges || record.helped || record.lessons || record.tomorrowGoals))
@@ -129,7 +185,8 @@ export default function Home() {
 
   const recordDay = async (date: string, status: "clean" | "relapse", details: Partial<RecoveryRecord> = {}) => {
     const existing = records.find((item) => item.date === date);
-    const record = { ...existing, ...details, date, status, note: details.note ?? existing?.note ?? "", updatedAt: Date.now() } satisfies RecoveryRecord;
+    const addictionStatuses = { ...(existing?.addictionStatuses ?? {}), [activeAddiction]: status };
+    const record = { ...existing, ...details, date, status, addictionStatuses, note: details.note ?? existing?.note ?? "", updatedAt: Date.now() } satisfies RecoveryRecord;
     await saveRecord(record);
     setRecords((current) => [...current.filter((item) => item.date !== date), record]);
     if (date === dateKey(today)) setCheckIn(status === "clean" ? "clean" : "reset");
@@ -146,6 +203,16 @@ export default function Home() {
       helped: existing?.helped ?? "",
       lessons: existing?.lessons ?? "",
       tomorrowGoals: existing?.tomorrowGoals ?? "",
+    });
+    setModal("record");
+  };
+  const openGuidedJournal = (guide: GuidedJournal) => {
+    const existing=records.find(record=>record.date===dateKey(today));
+    setSelectedDate(dateKey(today));
+    setDraftStatus(existing?.addictionStatuses?.[activeAddiction]??existing?.status??"clean");
+    setJournalDraft({
+      note: `${guide.title}\n\n${guide.prompts.map((prompt,index)=>`${index+1}. ${prompt}\n`).join("\n")}`,
+      mood: existing?.mood??"", challenges:"", helped:"", lessons:"", tomorrowGoals:"",
     });
     setModal("record");
   };
@@ -187,6 +254,23 @@ export default function Home() {
     setSeconds(600);
     setModal("pin");
   };
+  const greeting = new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 18 ? "Good afternoon" : "Good evening";
+  const totalUrges = records.reduce((sum, record) => sum + (record.urgesResisted ?? 0), 0);
+  const minutesSaved = stats.cleanDays * (preferences.minutesPerDay ?? 45);
+  const moneySaved = stats.cleanDays * (preferences.dailyCost ?? 0);
+  const saveAddictions = async () => {
+    const selected = [...addictionDraft];
+    if (customAddiction.trim()) selected.push(customAddiction.trim());
+    if (!selected.length) return setNotice("Choose at least one recovery to continue.");
+    await persistPreferences({ selectedAddictions: selected, activeAddiction: selected[0], onboardingComplete: true });
+    setCustomAddiction(""); setNotice(""); setModal(null);
+  };
+  const selectAddiction = async (id:string) => {
+    const record=records.find(item=>item.date===dateKey(today));
+    const status=record?.addictionStatuses?.[id]??(record?.addictionStatuses?undefined:record?.status);
+    setCheckIn(status==="relapse"?"reset":status??null);
+    await persistPreferences({activeAddiction:id});
+  };
 
   if (initializing) {
     return (
@@ -203,7 +287,16 @@ export default function Home() {
   }
 
   return (
-    <div className={`app ${theme} ${discreet ? "discreet" : ""}`}>
+    <div className={`app ${theme} ${discreet ? "discreet" : ""}`} style={{"--effect-accent":recoveryEffect.accent,"--effect-soft":recoveryEffect.soft} as React.CSSProperties}>
+      <div className="recovery-backdrop" aria-hidden="true">
+        <span className="effect-orb effect-one">{recoveryEffect.symbol}</span>
+        <span className="effect-orb effect-two">{recoveryEffect.symbol}</span>
+        <span className="effect-orb effect-three">{recoveryEffect.symbol}</span>
+        <i className="effect-line line-one"/><i className="effect-line line-two"/>
+        <div className="harm-note harm-one"><b>What recovery restores</b><span>{recoveryEffect.harms[0]}</span></div>
+        <div className="harm-note harm-two"><b>Leaving behind</b><span>{recoveryEffect.harms[1]}</span></div>
+        <div className="harm-note harm-three"><b>One day at a time</b><span>{recoveryEffect.harms[2]}</span></div>
+      </div>
       <aside className="sidebar">
         <div className="brand">
           <div className="brandmark">{discreet ? <span>✓</span> : <Icon name="leaf" size={23}/>}</div>
@@ -243,11 +336,34 @@ export default function Home() {
         <div className="content">
           <section className="welcome">
             <div>
-              <p className="eyebrow">SUNDAY, JULY 26</p>
-              <h1>{discreet ? "Good morning." : <>Good morning. <span>You’re doing well.</span></>}</h1>
-              <p>{discreet ? "Your personal overview is ready." : "Every intentional choice is progress. Keep showing up for yourself."}</p>
+              <p className="eyebrow">{today.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}).toUpperCase()}</p>
+              <h1>{discreet ? `${greeting}.` : <>{greeting}. <span>How are you today?</span></>}</h1>
+              <p>{discreet ? "Your personal overview is ready." : "Reclaim Yourself, One Day at a Time"}</p>
             </div>
+            {!discreet&&<div className="recovery-scene">
+              <div className="scene-symbol"><i/><span>{recoveryEffect.symbol}</span><b/></div>
+              <div className="scene-copy"><small>WHY THIS RECOVERY MATTERS</small><strong>Leave the cost behind</strong><div>{recoveryEffect.harms.map((harm,index)=><span key={harm} style={{animationDelay:`-${index*1.7}s`}}>− {harm}</span>)}</div></div>
+              <i className="scene-wave wave-a"/><i className="scene-wave wave-b"/>
+            </div>}
             <button className="urge-btn" onClick={() => {setSeconds(600); setModal("urge");}}><span className="reset-beacon"><i/><Icon name="resetpulse" size={21}/></span><div><strong>I’m having an urge</strong><small>Start a 10-minute reset</small></div><Icon name="chevron" size={18}/></button>
+          </section>
+
+          <section className="recovery-switcher">
+            <div><p className="eyebrow">MY RECOVERY</p><h3>Your journeys</h3></div>
+            <div className="recovery-pills">
+              {(preferences.selectedAddictions ?? []).map(id => {
+                const option=addictionOptions.find(([key])=>key===id);
+                return <button key={id} className={activeAddiction===id?"active":""} onClick={()=>selectAddiction(id)}><span>{option?.[2]??"◆"}</span>{option?.[1]??id}</button>
+              })}
+              <button className="add-recovery" onClick={()=>{setAddictionDraft(preferences.selectedAddictions??[]);setModal("addictions")}}>＋ Add recovery</button>
+            </div>
+            <div className="overall-score"><strong>{stats.overallPercentage || 0}%</strong><span>Recovery score<br/><small>{preferences.selectedAddictions?.length ?? 0} journeys tracked</small></span></div>
+          </section>
+
+          <section className="impact-banner">
+            <span className="impact-people">♥</span>
+            <div><p className="eyebrow">A WORLD RECLAIMING ITSELF</p><h3>{impactCount === null ? "Your journey matters" : `${impactCount.toLocaleString()} ${impactCount===1?"person has":"people have"} taken the first step`}</h3><p>{impactMessage || "Every installation represents someone choosing hope, honesty and a new direction."}</p></div>
+            <span className="impact-live"><i/>{online?"Live global impact":"Saved offline"}</span>
           </section>
 
           <section className="stats">
@@ -258,17 +374,14 @@ export default function Home() {
             </div>
             <div className="stat-card clickable" role="button" tabIndex={0} onClick={()=>navigate("calendar")}><div className="stat-icon purple"><Icon name="calendar"/></div><div><p>This month</p><h2>{stats.monthlyPercentage}<span>%</span></h2><small>{stats.cleanDays} total successful days</small></div><div className="ring" style={{background:`conic-gradient(#9475ab ${stats.monthlyPercentage}%,#eee 0)`}}>{stats.monthlyPercentage}</div></div>
             <div className="stat-card clickable" role="button" tabIndex={0} onClick={()=>setModal("achievements")}><div className="stat-icon gold"><Icon name="chart"/></div><div><p>Total progress</p><h2>{stats.cleanDays} <span>days</span></h2><small>{stats.overallPercentage}% overall success rate</small></div><div className="trend">↗ <span>{stats.averageStreak} avg</span></div></div>
-            <div className="stat-card journal-stat clickable" role="button" tabIndex={0} onClick={()=>setModal("journal")}><div className="stat-icon journal-color"><Icon name="journal"/></div><div><p>Private journal</p><h2>{journalEntries.length} <span>{journalEntries.length===1?"entry":"entries"}</span></h2><small>Stored only on this device</small></div><Icon name="chevron" size={18}/></div>
+            <div className="stat-card journal-stat clickable" role="button" tabIndex={0} onClick={()=>setModal("journal")}><div className="stat-icon journal-color"><Icon name="journal"/></div><div><p>Time saved</p><h2>{Math.floor(minutesSaved/60)}<span>h {minutesSaved%60}m</span></h2><small>{moneySaved ? `Estimated ${moneySaved.toLocaleString()} saved` : `${totalUrges} urges resisted`}</small></div><Icon name="chevron" size={18}/></div>
           </section>
 
           <section className="grid">
             <div className="panel checkin">
-              <div className="panel-head"><div><h3>Today’s check-in</h3><p>How did today go?</p></div><span>JUL 26</span></div>
+              <div className="panel-head"><div><h3>Today’s check-in</h3><p>How are you feeling about {addictionLabel.toLowerCase()}?</p></div><span>{today.toLocaleDateString(undefined,{month:"short",day:"numeric"}).toUpperCase()}</span></div>
               {checkIn ? <div className="checked"><div><Icon name="check" size={28}/></div><h3>Check-in saved</h3><p>{checkIn === "clean" ? "You stayed on track today. Well done." : "A reset is information, not failure. Keep going."}</p><button onClick={()=>setCheckIn(null)}>Change response</button></div> :
-              <div className="choice-row">
-                <button className="choice clean" onClick={()=>recordDay(dateKey(today), "clean")}><span><Icon name="check"/></span><div><strong>I stayed on track</strong><small>Mark today as a win</small></div></button>
-                <button className="choice reset" onClick={()=>recordDay(dateKey(today), "relapse")}><span>↻</span><div><strong>I had a reset</strong><small>Reflect without judgement</small></div></button>
-              </div>}
+              <div className="mood-checkin">{[["😊","Great","clean"],["🙂","Okay","clean"],["😞","Struggling","clean"],["😭","I relapsed","relapse"]].map(([emoji,label,status])=><button key={label} onClick={async()=>{setCheckMood(label);await recordDay(dateKey(today),status as "clean"|"relapse",{mood:label})}}><span>{emoji}</span><strong>{label}</strong></button>)}</div>}
               <button className="note" onClick={()=>openRecord(dateKey(today))}><Icon name="journal" size={17}/> Add a private note <Icon name="chevron" size={16}/></button>
             </div>
 
@@ -278,7 +391,8 @@ export default function Home() {
               <div className="days">{monthDays.map((day,index)=>{
                 if (!day) return <span key={index}/>;
                 const key = `${calendarMonth.getFullYear()}-${String(calendarMonth.getMonth()+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
-                const record = records.find((item)=>item.date===key);
+                const baseRecord = records.find((item)=>item.date===key);
+                const record = baseRecord ? {...baseRecord,status:baseRecord.addictionStatuses?.[activeAddiction]??baseRecord.status} : undefined;
                 const isToday = key===dateKey(today);
                 const future = new Date(key+"T12:00:00")>today;
                 return <button disabled={future} onClick={()=>openRecord(key)} key={key} className={record?.status==="clean"?"good":record?.status==="relapse"?"reset-day":isToday?"today-awaiting":""}>{day}</button>;
@@ -298,7 +412,7 @@ export default function Home() {
           </section>
           <section className="lessons-preview" onClick={()=>navigate("lessons")} role="button" tabIndex={0}>
             <div className="lesson-preview-icon"><Icon name="lessons" size={25}/></div>
-            <div><p className="eyebrow">OFFLINE LESSON LIBRARY</p><h3>Three practical recovery books</h3><p>{completedLessons} of {allLessons.length} chapters completed. Every chapter is available without internet.</p></div>
+            <div><p className="eyebrow">OFFLINE RECOVERY LIBRARY</p><h3>{lessonBooks.length} practical recovery books</h3><p>{completedLessons} of {allLessons.length} chapters completed. Every chapter, worksheet and reflection is available without internet.</p></div>
             <div className="lesson-preview-progress"><strong>{lessonPercentage}%</strong><span><i style={{width:`${lessonPercentage}%`}}/></span></div>
             <Icon name="chevron"/>
           </section>
@@ -312,7 +426,7 @@ export default function Home() {
         <button className={activeView==="journal"?"active":""} onClick={()=>navigate("journal")}><Icon name="journal"/><span>Journal</span></button>
       </nav>
 
-      {modal && <div className="modal-backdrop" onMouseDown={(e)=>e.target===e.currentTarget&&!["pin","setup"].includes(modal)&&setModal(null)}>
+      {modal && <div className="modal-backdrop" onMouseDown={(e)=>e.target===e.currentTarget&&!["pin","setup","onboarding"].includes(modal)&&setModal(null)}>
         {(modal === "pin" || modal === "setup") ? <div className="modal pin-modal">
           <div className="modal-logo"><Icon name="lock" size={26}/></div><p className="eyebrow">PRIVATE ACCESS</p><h2>{modal==="setup"?(confirmingPin?"Confirm your PIN":"Create your PIN"):"Welcome back"}</h2><p>{modal==="setup"?(confirmingPin?"Enter the same four digits again.":"Choose four digits you will remember. No personal details are required."):"Enter your four-digit PIN to open your private space."}</p>
           <div className="pin-dots">{[0,1,2,3].map(i=><i key={i} className={pin.length>i?"filled":""}/>)}</div>
@@ -323,8 +437,21 @@ export default function Home() {
               if(pin!==setupPin){setPin("");setSetupPin("");setConfirmingPin(false);setNotice("The PINs did not match. Please create your PIN again.");return}
               const salt=createSalt();const pinHash=await hashPin(pin,salt);await persistPreferences({pinSalt:salt,pinHash});setPin("");setSetupPin("");setConfirmingPin(false);setNotice("PIN created. Enter it once more to log in.");setModal("pin");
             }
-            else if(preferences.pinSalt&&await hashPin(pin,preferences.pinSalt)===preferences.pinHash){setPin("");setModal(null)}else{setPin("");setNotice("Incorrect PIN. Try again.")}
+            else if(preferences.pinSalt&&await hashPin(pin,preferences.pinSalt)===preferences.pinHash){setPin("");setModal(preferences.onboardingComplete?null:"onboarding")}else{setPin("");setNotice("Incorrect PIN. Try again.")}
           }}>{modal==="setup"?(confirmingPin?"Confirm PIN":"Continue"):"Log in privately"}</button>
+          {notice&&<p className="form-notice">{notice}</p>}
+        </div> :
+        (modal === "onboarding" || modal === "addictions") ? <div className="modal addiction-modal">
+          {modal==="addictions"&&<button className="modal-close" onClick={()=>setModal(null)}><Icon name="close"/></button>}
+          <div className="onboarding-mark"><Icon name="leaf" size={28}/></div>
+          <p className="eyebrow">{modal==="onboarding"?"MAKE IT YOURS":"EDIT YOUR JOURNEYS"}</p>
+          <h2>What would you like to overcome?</h2>
+          <p>Select one or several. Your dashboard, streaks, check-ins and learning will adapt to each journey.</p>
+          <div className="addiction-grid">{addictionOptions.map(([id,label,emoji])=><button key={id} className={addictionDraft.includes(id)?"selected":""} onClick={()=>setAddictionDraft(items=>items.includes(id)?items.filter(item=>item!==id):[...items,id])}><span>{emoji}</span><b>{label}</b><i>{addictionDraft.includes(id)?"✓":"+"}</i></button>)}</div>
+          <label className="custom-addiction">Something else<input value={customAddiction} onChange={e=>setCustomAddiction(e.target.value)} placeholder="Type another recovery goal"/></label>
+          {addictionDraft.includes("self-harm")&&<div className="safety-note"><Icon name="shield" size={18}/><p><b>You deserve immediate, human support.</b><br/>This tracker is not emergency care. If you may hurt yourself, contact local emergency services or a trusted person now.</p></div>}
+          <button className="unlock" onClick={saveAddictions}>Build my private dashboard</button>
+          <small className="modal-foot"><Icon name="shield" size={13}/> Your choices stay only on this device and work offline.</small>
           {notice&&<p className="form-notice">{notice}</p>}
         </div> :
         modal === "urge" ? <div className="modal urge-modal">
@@ -352,7 +479,11 @@ export default function Home() {
         </div> : modal === "journal" ? <div className="modal journal-modal">
           <button className="modal-close" onClick={()=>setModal(null)}><Icon name="close"/></button>
           <div className="journal-title"><div><p className="eyebrow">RECOVERY JOURNAL</p><h2>Your private entries</h2><p>{journalEntries.length} {journalEntries.length===1?"entry":"entries"} stored on this device</p></div><button onClick={()=>openRecord(dateKey(today))}>New entry</button></div>
-          {journalEntries.length===0 ? <div className="journal-empty"><div><Icon name="journal" size={28}/></div><h3>Your journal is ready</h3><p>Capture what happened, what helped, and what you want to remember.</p><button className="unlock" onClick={()=>openRecord(dateKey(today))}>Write your first entry</button></div> :
+          <section className="guided-journals">
+            <div><p className="eyebrow">GUIDED JOURNALS FOR {addictionLabel.toUpperCase()}</p><h3>Choose what you need today</h3></div>
+            <div>{journalsFor(activeAddiction).map((guide,index)=><button key={guide.title} onClick={()=>openGuidedJournal(guide)}><span>{index===0?"✦":index===1?"◎":"↗"}</span><strong>{guide.title}</strong><small>{guide.description}</small><em>{guide.prompts.length} prompts</em></button>)}</div>
+          </section>
+          {journalEntries.length===0 ? <div className="journal-empty"><div><Icon name="journal" size={28}/></div><h3>Your journal is ready</h3><p>Choose a guided journal above or write freely about what happened, what helped, and what you want to remember.</p><button className="unlock" onClick={()=>openRecord(dateKey(today))}>Write a free-form entry</button></div> :
           <div className="journal-list">{journalEntries.map(entry=><article key={entry.date} className={deletingDate===entry.date?"entry-dissolving":""}>
             <button className="journal-entry-main" onClick={()=>openRecord(entry.date)}>
               <span className={`entry-status ${entry.status}`}>{entry.status==="clean"?"✓":"↻"}</span>
@@ -401,9 +532,10 @@ export default function Home() {
           <button className="modal-close" onClick={()=>setModal(null)}><Icon name="close"/></button><p className="eyebrow">PROGRESS, NOT PERFECTION</p><h2>Your achievements</h2><p>Milestones celebrate consistency. Resets never take earned badges away.</p>
           <div className="trophy-3d">🏆<i/></div>
           <div className="achievement-list">
-            <div className={stats.cleanDays>=1?"earned":""}><span>🌱</span><p><b>First Step</b><small>Complete your first check-in</small></p><em>{stats.cleanDays>=1?"Earned":"0 / 1"}</em></div>
-            <div className={stats.cleanDays>=3?"earned":""}><span>🔥</span><p><b>Finding Rhythm</b><small>Record three successful days</small></p><em>{stats.cleanDays>=3?"Earned":`${stats.cleanDays} / 3`}</em></div>
-            <div className={stats.cleanDays>=14?"earned":""}><span>🏔</span><p><b>Two-Week Summit</b><small>Reach fourteen total successful days</small></p><em>{stats.cleanDays>=14?"Earned":`${stats.cleanDays} / 14`}</em></div>
+            {[
+              [1,"🌱","First Day"],[3,"🔥","Three Days"],[7,"⭐","One Week"],[30,"🏅","One Month"],
+              [100,"💯","100 Days"],[365,"🏆","One Year"],[1825,"💎","Five Years"],
+            ].map(([days,emoji,title])=><div key={String(title)} className={stats.currentStreak>=Number(days)?"earned":""}><span>{emoji}</span><p><b>{title}</b><small>Keep your {addictionLabel.toLowerCase()} recovery streak</small></p><em>{stats.currentStreak>=Number(days)?"Earned":`${Math.min(stats.currentStreak,Number(days))} / ${days}`}</em></div>)}
           </div>
           <button className="unlock" onClick={()=>setModal(null)}>Keep moving forward</button>
         </div>}
