@@ -47,6 +47,11 @@ const Icon = ({ name, size = 20 }: { name: string; size?: number }) => {
 
 const dateKey = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const ordinal = (value:number) => {
+  const remainder=value%100;
+  const suffix=remainder>=11&&remainder<=13?"th":value%10===1?"st":value%10===2?"nd":value%10===3?"rd":"th";
+  return `${value.toLocaleString()}${suffix}`;
+};
 
 export default function Home() {
   const [initializing, setInitializing] = useState(true);
@@ -568,7 +573,7 @@ export default function Home() {
           <p className="eyebrow">WELCOME TO O’BITISI</p>
           {installCelebration.count!==null&&<div className="impact-number"><small>YOU ARE PERSON</small><strong>#{installCelebration.count.toLocaleString()}</strong></div>}
           <h2 id="install-welcome-title">{installCelebration.count===null?"You have taken a brave first step.":"choosing to reclaim yourself."}</h2>
-          <p>{installCelebration.count===null?"Your place in our worldwide recovery community will sync when the global counter is available.":"Thank you for choosing hope, honesty and a new direction. Your decision matters—and you are not walking alone."}</p>
+          <p>{installCelebration.count===null?"Your place in our worldwide recovery community will sync when the global counter is available.":<>You are the <strong>{ordinal(installCelebration.count)}</strong> person to download O’bitisi and take this step. Thank you for choosing hope, honesty and a new direction—you are not walking alone.</>}</p>
           <blockquote>“Reclaim Yourself, One Day at a Time”</blockquote>
           <button onClick={()=>setInstallCelebration({open:false,count:installCelebration.count})}>Begin my journey <Icon name="chevron" size={17}/></button>
           <small><Icon name="shield" size={13}/> Your recovery data remains private on this device.</small>
