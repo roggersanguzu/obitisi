@@ -76,6 +76,7 @@ export default function Home() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [impactCount, setImpactCount] = useState<number | null>(null);
   const [impactMessage, setImpactMessage] = useState("");
+  const [installCelebration, setInstallCelebration] = useState<{open:boolean;count:number|null}>({open:false,count:null});
   const [notice, setNotice] = useState("");
   const [quoteIndex, setQuoteIndex] = useState(0);
   const [addictionDraft, setAddictionDraft] = useState<string[]>([]);
@@ -148,12 +149,17 @@ export default function Home() {
         installationId=crypto.randomUUID();
         localStorage.setItem("obitisi-installation-id",installationId);
       }
+      if(localStorage.getItem("obitisi-install-celebrated")!=="yes"){
+        localStorage.setItem("obitisi-install-celebrated","yes");
+        setInstallCelebration({open:true,count:cached ? Number(cached) : null});
+      }
       if (localStorage.getItem("obitisi-install-counted")==="yes") return refresh();
       try {
         const response=await fetch("/api/impact",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({installationId})});
         if (!response.ok) return;
         const data=await response.json();
         updateCount(data.count);
+        setInstallCelebration(current=>current.open?{open:true,count:data.count}:current);
         localStorage.setItem("obitisi-install-counted","yes");
         if(data.counted)setImpactMessage(`You are person ${data.count.toLocaleString()} choosing to reclaim their life. Welcome.`);
       } catch { /* Retry the next time the app is online. */ }
@@ -552,6 +558,21 @@ export default function Home() {
           </div>
           <button className="unlock" onClick={()=>setModal(null)}>Keep moving forward</button>
         </div>}
+      </div>}
+      {installCelebration.open&&<div className="install-celebration" role="dialog" aria-modal="true" aria-labelledby="install-welcome-title">
+        <div className="curtain curtain-left"><i/><i/><i/></div>
+        <div className="curtain curtain-right"><i/><i/><i/></div>
+        <div className="celebration-light"/><span className="celebration-spark spark-one">✦</span><span className="celebration-spark spark-two">✧</span><span className="celebration-spark spark-three">✦</span>
+        <section>
+          <div className="celebration-emblem"><Icon name="leaf" size={34}/></div>
+          <p className="eyebrow">WELCOME TO O’BITISI</p>
+          {installCelebration.count!==null&&<div className="impact-number"><small>YOU ARE PERSON</small><strong>#{installCelebration.count.toLocaleString()}</strong></div>}
+          <h2 id="install-welcome-title">{installCelebration.count===null?"You have taken a brave first step.":"choosing to reclaim yourself."}</h2>
+          <p>{installCelebration.count===null?"Your place in our worldwide recovery community will sync when the global counter is available.":"Thank you for choosing hope, honesty and a new direction. Your decision matters—and you are not walking alone."}</p>
+          <blockquote>“Reclaim Yourself, One Day at a Time”</blockquote>
+          <button onClick={()=>setInstallCelebration({open:false,count:installCelebration.count})}>Begin my journey <Icon name="chevron" size={17}/></button>
+          <small><Icon name="shield" size={13}/> Your recovery data remains private on this device.</small>
+        </section>
       </div>}
     </div>
   );
