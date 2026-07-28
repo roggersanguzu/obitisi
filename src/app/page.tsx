@@ -40,6 +40,7 @@ const Icon = ({ name, size = 20 }: { name: string; size?: number }) => {
     lock: <><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></>,
     logout: <><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></>,
     lessons: <><path d="M3 5.5A2.5 2.5 0 0 1 5.5 3H11v17H5.5A2.5 2.5 0 0 0 3 22V5.5Z"/><path d="M21 5.5A2.5 2.5 0 0 0 18.5 3H13v17h5.5A2.5 2.5 0 0 1 21 22V5.5Z"/></>,
+    menu: <><path d="M4 6h16M4 12h16M4 18h16"/></>,
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{paths[name]}</svg>;
 };
@@ -71,6 +72,7 @@ export default function Home() {
   const [lessonSearch, setLessonSearch] = useState("");
   const [selectedLesson, setSelectedLesson] = useState<LessonChapter | null>(null);
   const [online, setOnline] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [impactCount, setImpactCount] = useState<number | null>(null);
   const [impactMessage, setImpactMessage] = useState("");
   const [notice, setNotice] = useState("");
@@ -231,6 +233,7 @@ export default function Home() {
   ];
   const navigate = (view: typeof activeView) => {
     setActiveView(view);
+    setMobileMenuOpen(false);
     if (view === "calendar") document.querySelector(".calendar-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
     if (view === "insights") setModal("achievements");
     if (view === "journal") setModal("journal");
@@ -287,7 +290,7 @@ export default function Home() {
   }
 
   return (
-    <div className={`app ${theme} ${discreet ? "discreet" : ""}`} style={{"--effect-accent":recoveryEffect.accent,"--effect-soft":recoveryEffect.soft} as React.CSSProperties}>
+    <div className={`app ${theme} ${discreet ? "discreet" : ""} ${mobileMenuOpen?"mobile-menu-open":""}`} style={{"--effect-accent":recoveryEffect.accent,"--effect-soft":recoveryEffect.soft} as React.CSSProperties}>
       <div className="recovery-backdrop" aria-hidden="true">
         <span className="effect-orb effect-one">{recoveryEffect.symbol}</span>
         <span className="effect-orb effect-two">{recoveryEffect.symbol}</span>
@@ -297,10 +300,12 @@ export default function Home() {
         <div className="harm-note harm-two"><b>Leaving behind</b><span>{recoveryEffect.harms[1]}</span></div>
         <div className="harm-note harm-three"><b>One day at a time</b><span>{recoveryEffect.harms[2]}</span></div>
       </div>
-      <aside className="sidebar">
+      {mobileMenuOpen&&<button className="drawer-scrim" aria-label="Close navigation" onClick={()=>setMobileMenuOpen(false)}/>}
+      <aside className="sidebar" aria-label="Primary navigation">
         <div className="brand">
           <div className="brandmark">{discreet ? <span>✓</span> : <Icon name="leaf" size={23}/>}</div>
           <div><strong>{discreet ? "Daily Notes" : "O’bitisi"}</strong><span>{discreet ? "Personal organizer" : "Your private journey"}</span></div>
+          <button className="drawer-close" onClick={()=>setMobileMenuOpen(false)} aria-label="Close navigation"><Icon name="close"/></button>
         </div>
         <nav>
           <button className={activeView==="overview"?"active":""} onClick={()=>navigate("overview")}><Icon name="home"/> Overview</button>
@@ -323,7 +328,7 @@ export default function Home() {
 
       <main>
         <header>
-          <div className="mobile-brand"><div className="brandmark"><Icon name="leaf"/></div><strong>{discreet ? "Daily Notes" : "O’bitisi"}</strong></div>
+          <div className="mobile-brand"><button className="hamburger" onClick={()=>setMobileMenuOpen(true)} aria-label="Open navigation" aria-expanded={mobileMenuOpen}><Icon name="menu"/></button><div className="brandmark"><Icon name="leaf"/></div><strong>{discreet ? "Daily Notes" : "O’bitisi"}</strong></div>
           <div className={`online ${online ? "" : "is-offline"}`}><i/> {online ? "Online · data saved locally" : "Offline · everything still works"}</div>
           <div className="header-actions">
             <button className={`top-discreet ${discreet?"enabled":""}`} onClick={() => { setDiscreet(!discreet); persistPreferences({ discreet: !discreet }); }}><Icon name={discreet?"eye":"eyeoff"} size={16}/><span>{discreet?"Show dashboard":"Discreet mode"}</span></button>
